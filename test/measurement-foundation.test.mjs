@@ -217,3 +217,19 @@ test("scanner artifacts are versioned, bounded, and exclude raw tool payload bod
     await fs.rm(directory, { recursive: true, force: true });
   }
 });
+
+test('cleaned exports and analyzer excerpts mask claim tokens in nested and mirrored results', async () => {
+  const {redactSensitiveText} = await import('../scripts/measurement-foundation.mjs');
+  const secret = 'fixture-reservation-123';
+  const record = {claimToken:secret, id:42};
+  const text = JSON.stringify(record);
+  const source = JSON.stringify({record, text, escaped:JSON.stringify(text), output:[...Buffer.from(text)]});
+  const cleaned = globalThis.AgentViewerExportCleaner.cleanForCopy(source);
+  const parsed = JSON.parse(cleaned);
+  assert.equal(parsed.record.id,42);
+  assert.equal(JSON.parse(parsed.text).claimToken,'[redacted]');
+  assert.equal(JSON.parse(Buffer.from(parsed.output).toString()).claimToken,'[redacted]');
+  for (const value of [cleaned,redactSensitiveText(source),redactSensitiveText('claim_token='+secret)]) {
+    assert.ok(!value.includes(secret));
+  }
+});

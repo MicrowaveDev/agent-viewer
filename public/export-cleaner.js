@@ -5,11 +5,24 @@
     return new TextEncoder().encode(text).byteLength;
   }
 
-  function removeEncryptedContent(value, seen = new Set()) {
+  function redactClaimTokens(text) {
+    return text.replace(/(\bclaim[_-]?token\b[\\'"]*\s*[:=]\s*[\\'"]*)([\w.+/=-]+)/gi, '$1[redacted]');
+  }
+
+  function sanitizeEvent(value, seen = new Set()) {
     if (!value || typeof value !== "object" || seen.has(value)) return;
     seen.add(value);
     if (!Array.isArray(value)) delete value.encrypted_content;
-    for (const child of Object.values(value)) removeEncryptedContent(child, seen);
+    for (const [key, child] of Object.entries(value)) {
+      if (/^claim[_-]?token$/i.test(key) && child != null) value[key] = "[redacted]";
+      else if (typeof child === "string") value[key] = redactClaimTokens(child);
+      else if (Array.isArray(child) && child.length && child.every(n => Number.isInteger(n) && n >= 0 && n <= 255)) {
+        // Grok terminal results can mirror text as UTF-8 byte arrays.
+        const text = new TextDecoder().decode(Uint8Array.from(child));
+        const safe = redactClaimTokens(text);
+        if (safe !== text) value[key] = Array.from(new TextEncoder().encode(safe));
+      } else sanitizeEvent(child, seen);
+    }
   }
 
   function keepCorrelationMetadata(value) {
@@ -42,13 +55,13 @@
       .map((line) => {
         try {
           const evt = JSON.parse(line);
-          removeEncryptedContent(evt);
+          sanitizeEvent(evt);
           const payload = evt.payload;
           if (!payload) return JSON.stringify(evt);
 
           if (["token_count", "agent_message", "agent_reasoning"].includes(payload.type)) return null;
           redactGeneratedImagePayload(payload);
-          removeEncryptedContent(payload);
+
 
           if (evt.type === "session_meta") {
             evt.payload = {
@@ -85,12 +98,12 @@
 
           return JSON.stringify(evt);
         } catch {
-          return line;
+          return redactClaimTokens(line);
         }
       })
       .filter(Boolean)
       .join("\n");
   }
 
-  root.AgentViewerExportCleaner = { cleanForCopy, redactGeneratedImagePayload };
+  root.AgentViewerExportCleaner = { cleanForCopy, redactGeneratedImagePayload, redactClaimTokens };
 })(globalThis);
