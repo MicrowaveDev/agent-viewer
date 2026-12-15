@@ -1,3 +1,4 @@
+import "../public/export-cleaner.js";
 import { createHash } from "node:crypto";
 
 export const ANALYSIS_SCHEMA_VERSION = 3;
@@ -10,7 +11,7 @@ const TOOL_OUTPUT_TYPES = new Set(["function_call_output", "custom_tool_call_out
 const CORRELATION_KEYS = ["call_id", "session_id", "thread_id", "parent_thread_id", "turn_id", "task_id"];
 
 export function redactSensitiveText(value, max = 500) {
-  return String(value || "")
+  return globalThis.AgentViewerExportCleaner.redactClaimTokens(String(value || ""))
     .replace(/data:image\/[a-zA-Z0-9.+-]+;base64,[A-Za-z0-9+/=]+/g, "[image redacted]")
     .replace(/[A-Za-z0-9+/=]{500,}/g, "[large payload redacted]")
     .replace(/\b(authorization|api[_-]?key|password|secret|token)\b\s*[:=]\s*([^\s,;}]+)/gi, "$1=[redacted]")

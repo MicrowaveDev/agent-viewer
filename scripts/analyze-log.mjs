@@ -16,19 +16,30 @@ const mode = args.includes("--workflow-waste")
     : "summary";
 
 if (!filePath || args.includes("--help") || args.includes("-h")) {
-  console.log(`Usage: yarn agent:analyze-log <rollout.jsonl> [--all|--workflow-waste]
+  console.log(`Usage: yarn agent:analyze-log <rollout.jsonl|grok-session-directory> [--all|--workflow-waste]
 
 Streams a Codex/Claude/Grok ACP JSONL log and prints compact analysis without emitting
 large image/base64 payloads.`);
   process.exit(filePath ? 0 : 1);
 }
 
-const absPath = path.resolve(filePath);
+let absPath = path.resolve(filePath);
 if (!fs.existsSync(absPath)) {
   console.error(`Log file not found: ${absPath}`);
   process.exit(1);
 }
 
+if (fs.statSync(absPath).isDirectory() || path.basename(absPath) === "chat_history.jsonl") {
+  const directory = fs.statSync(absPath).isDirectory() ? absPath : path.dirname(absPath);
+  const updates = path.join(directory, "updates.jsonl");
+  if (fs.statSync(updates, {throwIfNoEntry: false})?.isFile() && fs.statSync(updates).size > 0) {
+    console.error("Using Grok updates.jsonl for tool metrics.");
+    absPath = updates;
+  } else {
+    console.error("Grok tool metrics require a nonempty updates.jsonl. Native chat history alone is insufficient.");
+    process.exit(1);
+  }
+}
 const stats = fs.statSync(absPath);
 const acp = createGrokAcpAnalysis();
 const summary = {

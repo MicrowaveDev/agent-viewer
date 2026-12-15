@@ -153,3 +153,16 @@ test('failed CLI JSON scanning is bounded by output bytes and record count', () 
   const r = analyze(outputs.map((output_for_prompt, i) => event({ sessionUpdate: 'tool_call_update', toolCallId: String(i), status: 'completed', rawOutput: { type: 'Bash', exit_code: 1, output_for_prompt } })));
   assert.equal(r.tools.failures.shell, 2); assert.equal(r.tools.failures.http, 0);
 });
+
+test('native Grok folder and chat history use sibling updates for tool metrics', () => {
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'grok-analysis-'));
+  try {
+    const chat=path.join(dir,'chat_history.jsonl');
+    fs.writeFileSync(chat,'{"type":"assistant"}\n');
+    fs.writeFileSync(path.join(dir,'updates.jsonl'),JSON.stringify(event(call('sample')))+'\n');
+    for (const input of [dir,chat]) {
+      const result=execFileSync(process.execPath,['scripts/analyze-log.mjs',input,'--workflow-waste'],{encoding:'utf8'});
+      assert.equal(JSON.parse(result).tools.unique,1);
+    }
+  } finally {fs.rmSync(dir,{recursive:true,force:true});}
+});
